@@ -3,150 +3,177 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro Subtitle Translator</title>
+    <title>TurboSub | Instant Translator</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
-    
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
     <style>
-        body { background: #f4f7f6; font-family: 'Inter', sans-serif; height: 100vh; display: flex; align-items: center; justify-content: center; }
-        .main-card { width: 100%; max-width: 500px; background: white; padding: 40px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
-        .btn-primary { background-color: #4f46e5; border: none; padding: 12px; font-weight: 600; }
-        .btn-primary:hover { background-color: #4338ca; }
-        .form-select, .form-control { padding: 12px; border-radius: 8px; border: 1px solid #e5e7eb; }
+        :root { --primary: #00f260; --dark: #0575E6; --bg: #0f0c29; }
+        body {
+            background: linear-gradient(to right, #24243e, #302b63, #0f0c29);
+            font-family: 'Outfit', sans-serif; color: white; min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+        }
+        .form-control, .form-select {
+            background: rgba(0,0,0,0.3); border: 1px solid #444; color: #fff;
+            padding: 15px; border-radius: 10px;
+        }
+        .form-control:focus, .form-select:focus {
+            background: rgba(0,0,0,0.5); border-color: var(--primary); color: #fff; box-shadow: none;
+        }
+        .btn-turbo {
+            background: linear-gradient(45deg, #11998e, #38ef7d);
+            border: none; padding: 15px; font-weight: bold; width: 100%;
+            border-radius: 10px; font-size: 1.1rem; text-transform: uppercase;
+            letter-spacing: 1px; transition: 0.3s;
+        }
+        .btn-turbo:hover { transform: scale(1.02); box-shadow: 0 0 20px rgba(56, 239, 125, 0.4); }
         
-        /* Progress Bar Animation */
-        .progress-container { display: none; margin-top: 25px; }
-        .progress-bar { transition: width 0.4s ease; background-color: #4f46e5; }
-        .status-text { font-size: 0.9rem; color: #6b7280; text-align: center; margin-top: 10px; }
-
-        .success-box { display: none; text-align: center; margin-top: 20px; animation: fadeIn 0.5s; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .preview-box { background: rgba(0,0,0,0.3); border-radius: 10px; padding: 20px; margin-top: 20px; max-height: 300px; overflow-y: auto; }
+        .sub-item { display: grid; grid-template-columns: 80px 1fr 1fr; gap: 20px; border-bottom: 1px solid #333; padding: 10px 0; font-size: 0.9rem; }
+        .sub-item:last-child { border: none; }
+        .orig { color: #aaa; }
+        .trans { color: #00f260; font-weight: 500; }
+        
+        .loader { display: none; text-align: center; padding: 20px; }
+        .spinner-border { width: 3rem; height: 3rem; color: var(--primary); }
     </style>
 </head>
 <body>
 
-<div class="main-card">
-    <h3 class="text-center fw-bold mb-4" style="color: #1f2937;">Subtitle Translator</h3>
+<div class="container d-flex flex-column justify-content-center align-items-center" style="min-height: 100vh;">
     
-    <form id="translatorForm">
-        <div class="mb-4">
-            <label class="form-label fw-bold small text-muted">UPLOAD SRT FILE</label>
-            <input class="form-control" type="file" id="srtFile" accept=".srt" required>
-        </div>
-
-        <div class="mb-4">
-            <label class="form-label fw-bold small text-muted">TRANSLATE TO</label>
-            <select class="form-select" id="language" required>
-                <option value="" disabled selected>Select Language</option>
-                <option value="si">Sinhala (සිංහල)</option>
-                <option value="ta">Tamil (தமிழ்)</option>
-                <option value="hi">Hindi (हिन्दी)</option>
-                <option value="es">Spanish (Español)</option>
-                <option value="fr">French (Français)</option>
-                <option value="de">German (Deutsch)</option>
-                <option value="ja">Japanese (日本語)</option>
-                <option value="ru">Russian (Русский)</option>
-                <option value="ar">Arabic (العربية)</option>
-                <option value="en">English</option>
-            </select>
-        </div>
-
-        <button type="submit" id="btnSubmit" class="btn btn-primary w-100 rounded-pill">
-            Start Translation
-        </button>
-    </form>
-
-    <div class="progress-container" id="progressContainer">
-        <div class="progress" style="height: 8px;">
-            <div class="progress-bar progress-bar-striped progress-bar-animated" id="progressBar" role="progressbar" style="width: 0%"></div>
-        </div>
-        <p class="status-text" id="statusText">Initializing...</p>
+    <div class="text-center mb-4">
+        <h1 class="fw-bold display-4">Turbo<span style="color:var(--primary)">Sub</span></h1>
+        <p class="text-white-50">AI-Powered High Performance Translator</p>
     </div>
 
-    <div class="success-box" id="successBox">
-        <div class="mb-3 text-success">
-            <svg width="60" height="60" fill="currentColor" viewBox="0 0 16 16">
-                <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
-            </svg>
-        </div>
-        <h5 class="fw-bold">Translation Complete!</h5>
-        <a id="downloadLink" href="#" class="btn btn-dark mt-2 px-4 rounded-pill">Download File</a>
-        <br>
-        <button onclick="location.reload()" class="btn btn-link text-muted mt-2 btn-sm">Translate another</button>
+    <div class="glass-panel w-100" style="max-width: 800px;">
+        <form id="appForm">
+            <div class="row g-3">
+                <div class="col-md-7">
+                    <input type="file" id="srtFile" class="form-control" accept=".srt" required>
+                </div>
+                <div class="col-md-5">
+                    <select id="language" class="form-select" required>
+                        <option value="si">Sinhala (සිංහල)</option>
+                        <option value="es">Spanish</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
+                        <option value="hi">Hindi</option>
+                        <option value="ta">Tamil</option>
+                        <option value="ja">Japanese</option>
+                        <option value="ru">Russian</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="previewArea" style="display:none;">
+                <div class="preview-box" id="previewContent"></div>
+                <div class="text-end mt-2">
+                    <small class="text-white-50" id="totalLines"></small>
+                </div>
+            </div>
+
+            <div class="loader" id="loader">
+                <div class="spinner-border" role="status"></div>
+                <div class="mt-3 text-white-50">Accelerating Translation...</div>
+            </div>
+
+            <div class="mt-4 row">
+                <div class="col-6">
+                    <button type="button" id="btnPreview" class="btn btn-outline-light w-100 py-3 rounded-3">Get Preview</button>
+                </div>
+                <div class="col-6">
+                    <button type="submit" id="btnDownload" class="btn btn-turbo text-white">DOWNLOAD FULL</button>
+                </div>
+            </div>
+        </form>
     </div>
 </div>
 
 <script>
-    document.getElementById('translatorForm').addEventListener('submit', async function(e) {
-        e.preventDefault();
+    const form = document.getElementById('appForm');
+    const fileInput = document.getElementById('srtFile');
+    const langSelect = document.getElementById('language');
+    const previewArea = document.getElementById('previewArea');
+    const previewContent = document.getElementById('previewContent');
+    const loader = document.getElementById('loader');
+    const btnPreview = document.getElementById('btnPreview');
 
-        const fileInput = document.getElementById('srtFile');
-        const language = document.getElementById('language').value;
-        const btnSubmit = document.getElementById('btnSubmit');
-        const progressContainer = document.getElementById('progressContainer');
-        const progressBar = document.getElementById('progressBar');
-        const statusText = document.getElementById('statusText');
-        const successBox = document.getElementById('successBox');
-        const downloadLink = document.getElementById('downloadLink');
-
-        if (fileInput.files.length === 0) return;
-
-        // UI Reset
-        btnSubmit.style.display = 'none'; // Hide button
-        progressContainer.style.display = 'block';
-        successBox.style.display = 'none';
+    // Preview Handler
+    btnPreview.addEventListener('click', async () => {
+        if(!fileInput.files[0]) return alert("Please select a file");
         
-        // Simulate Progress (Since backend doesn't stream progress in this simple version)
-        let progress = 0;
-        const interval = setInterval(() => {
-            if (progress < 90) {
-                progress += Math.random() * 5;
-                progressBar.style.width = progress + "%";
-                if(progress > 20) statusText.innerText = "Reading subtitles...";
-                if(progress > 50) statusText.innerText = "Translating text (Parallel threads)...";
-                if(progress > 80) statusText.innerText = "Finalizing file...";
-            }
-        }, 500);
+        loader.style.display = 'block';
+        previewArea.style.display = 'none';
 
         const formData = new FormData();
         formData.append('file', fileInput.files[0]);
-        formData.append('language', language);
+        formData.append('language', langSelect.value);
 
         try {
-            const response = await fetch('/translate', {
-                method: 'POST',
-                body: formData
+            const res = await fetch('/preview', { method: 'POST', body: formData });
+            const data = await res.json();
+            
+            previewContent.innerHTML = '';
+            data.data.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'sub-item';
+                div.innerHTML = `
+                    <div class="text-white-50 small">${item.time.split('→')[0]}</div>
+                    <div class="orig">${item.original}</div>
+                    <div class="trans">${item.translated}</div>
+                `;
+                previewContent.appendChild(div);
             });
+            
+            document.getElementById('totalLines').innerText = `Total File: ${data.total_lines} lines`;
+            previewArea.style.display = 'block';
+        } catch(e) {
+            alert("Error: " + e.message);
+        } finally {
+            loader.style.display = 'none';
+        }
+    });
 
-            const result = await response.json();
+    // Download Handler
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if(!fileInput.files[0]) return alert("Please select a file");
 
-            clearInterval(interval);
-            progressBar.style.width = "100%";
-            statusText.innerText = "Done!";
+        loader.style.display = 'block';
+        previewArea.style.display = 'none'; // Hide preview to focus on process
 
-            if (result.error) {
-                alert("Error: " + result.error);
-                location.reload();
-                return;
-            }
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('language', langSelect.value);
 
-            // Show Success
-            setTimeout(() => {
-                progressContainer.style.display = 'none';
-                successBox.style.display = 'block';
-                downloadLink.href = result.download_url;
-                
-                // Auto click download for convenience
-                downloadLink.click();
-            }, 600);
+        try {
+            const res = await fetch('/download-full', { method: 'POST', body: formData });
+            const data = await res.json();
+            
+            if(data.error) throw new Error(data.error);
 
-        } catch (error) {
-            clearInterval(interval);
-            alert("Network Error: " + error.message);
-            location.reload();
+            // Instant Download
+            const a = document.createElement('a');
+            a.href = data.url;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            
+        } catch(e) {
+            alert("Error: " + e.message);
+        } finally {
+            loader.style.display = 'none';
         }
     });
 </script>
-
 </body>
 </html>
