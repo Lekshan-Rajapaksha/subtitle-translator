@@ -1,155 +1,117 @@
 import os
 import io
-import time
+import json
 import concurrent.futures
-from flask import Flask, render_template, request, send_file, jsonify
+from flask import Flask, render_template, request, Response
 import pysrt
 from deep_translator import GoogleTranslator
 
 app = Flask(__name__)
 
 # --- CONFIGURATION ---
-UPLOAD_FOLDER = 'uploads'
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-MAX_WORKERS = 20  # Increased workers for maximum parallelism
+# 20 Workers is the sweet spot for speed vs stability
+MAX_WORKERS = 20
+# We batch by line count now (safer than char count for stability)
+BATCH_SIZE = 30 
 
-# --- CORE OPTIMIZATION: SMART BATCHING ---
-def smart_chunk_generator(subtitles, max_chars=4500):
-    """
-    Groups subtitles into the largest possible chunks 
-    without exceeding the Google Translate character limit.
-    This reduces HTTP requests by ~80%.
-    """
-    current_batch_texts = []
-    current_batch_indices = []
-    current_char_count = 0
-    
-    for i, sub in enumerate(subtitles):
-        text_len = len(sub.text)
-        
-        # If adding this line exceeds the limit, yield the current batch
-        if current_char_count + text_len > max_chars:
-            yield current_batch_indices, current_batch_texts
-            # Reset
-            current_batch_texts = []
-            current_batch_indices = []
-            current_char_count = 0
-        
-        current_batch_texts.append(sub.text)
-        current_batch_indices.append(i)
-        current_char_count += text_len
-        
-    # Yield any remaining items
-    if current_batch_texts:
-        yield current_batch_indices, current_batch_texts
+def chunk_generator(subs):
+    """Splits subtitles into safe batches of 30 lines."""
+    for i in range(0, len(subs), BATCH_SIZE):
+        batch = subs[i:i + BATCH_SIZE]
+        indices = [s.index for s in batch]
+        texts = [s.text for s in batch]
+        yield indices, texts
 
-def translate_worker(indices, texts, target_lang, retry=3):
+def translate_swarm(indices, texts, target_lang):
     """
-    Translates a batch of texts and returns (index, translated_text) tuples.
+    Worker function. 
+    Uses a fresh Translator instance for every thread to avoid session blocking.
     """
-    translator = GoogleTranslator(source='auto', target=target_lang)
-    for attempt in range(retry):
+    try:
+        translator = GoogleTranslator(source='auto', target=target_lang)
+        # deep_translator handles batching natively
+        translated = translator.translate_batch(texts)
+        return list(zip(indices, texts, translated))
+    except Exception as e:
+        # Retry once with a tiny delay if failed
         try:
+            import time
+            time.sleep(1)
+            translator = GoogleTranslator(source='auto', target=target_lang)
             translated = translator.translate_batch(texts)
-            # Return a list of tuples: [(index, text), (index, text)...]
-            return list(zip(indices, translated))
-        except Exception as e:
-            time.sleep(1) # Wait 1s before retry
-            if attempt == retry - 1:
-                # On final failure, return original text marked as error
-                return list(zip(indices, [t for t in texts]))
+            return list(zip(indices, texts, translated))
+        except:
+            # Final fallback (mark as error)
+            return list(zip(indices, texts, [f"[ERR] {t}" for t in texts]))
 
 @app.route('/')
 def index():
     return render_template('index.html')
 
-@app.route('/preview', methods=['POST'])
-def preview():
-    # ... (Keep the previous preview logic or use the simplified one below) ...
+@app.route('/stream-translate', methods=['POST'])
+def stream_translate():
     try:
         if 'file' not in request.files: return "No file", 400
-        file = request.files['file']
-        target_lang = request.form.get('language')
         
-        stream = io.TextIOWrapper(file.stream._file, encoding='utf-8', errors='ignore')
-        content = stream.read()
-        subs = pysrt.from_string(content)
-        
-        # Fast Preview: Just translate top 5 lines
-        preview_subs = subs[:5]
-        texts = [s.text for s in preview_subs]
-        
-        translator = GoogleTranslator(source='auto', target=target_lang)
-        translated = translator.translate_batch(texts)
-        
-        data = []
-        for i, sub in enumerate(preview_subs):
-            data.append({
-                "time": f"{sub.start} → {sub.end}",
-                "original": sub.text,
-                "translated": translated[i]
-            })
-            
-        file.stream.seek(0) 
-        return jsonify({"data": data, "total_lines": len(subs)})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-@app.route('/download-full', methods=['POST'])
-def download_full():
-    try:
-        start_time = time.time()
         file = request.files['file']
         target_lang = request.form.get('language')
         
         # 1. Parse File
         stream = io.TextIOWrapper(file.stream._file, encoding='utf-8', errors='ignore')
         subs = pysrt.from_string(stream.read())
-        
-        # 2. Prepare Smart Batches
-        # We pass the WHOLE subtitle object to the generator
-        batches = list(smart_chunk_generator(subs, max_chars=4000)) # 4000 is safe buffer
-        
-        results_map = {} # Store results as {index: translated_text}
+        total_subs = len(subs)
 
-        # 3. Fire Parallel Requests
-        print(f"Processing {len(subs)} lines in {len(batches)} optimized batches...")
-        
-        with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            future_to_batch = {
-                executor.submit(translate_worker, indices, texts, target_lang): indices 
-                for indices, texts in batches
-            }
+        # 2. Map timecodes (Index -> Start, End)
+        time_map = {sub.index: (str(sub.start), str(sub.end)) for sub in subs}
+
+        def generate():
+            # Signal Meta
+            yield json.dumps({"type": "meta", "total": total_subs}) + "\n"
+
+            # 3. Create Batches
+            batches = list(chunk_generator(subs))
             
-            for future in concurrent.futures.as_completed(future_to_batch):
-                try:
-                    result_list = future.result()
-                    # Map results back to their specific index
-                    for index, text in result_list:
-                        results_map[index] = text
-                except Exception as e:
-                    print(f"Batch failed: {e}")
+            # 4. SWARM EXECUTION
+            # We map futures to their original order to ensure data integrity, 
+            # even though we stream results as soon as they finish.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+                
+                # Submit all tasks
+                future_to_batch = {
+                    executor.submit(translate_swarm, indices, texts, target_lang): indices 
+                    for indices, texts in batches
+                }
+                
+                for future in concurrent.futures.as_completed(future_to_batch):
+                    try:
+                        results = future.result() 
+                        
+                        # Build Response
+                        final_chunk = []
+                        for idx, orig, trans in results:
+                            start, end = time_map.get(idx, ("00:00:00,000", "00:00:00,000"))
+                            final_chunk.append({
+                                "i": idx,
+                                "s": start,
+                                "e": end,
+                                "o": orig,
+                                "t": trans
+                            })
+                        
+                        # Stream immediately
+                        yield json.dumps({"type": "data", "chunk": final_chunk}) + "\n"
+                            
+                    except Exception as e:
+                        print(f"Batch Error: {e}")
 
-        # 4. Re-assemble in correct order
-        for i, sub in enumerate(subs):
-            if i in results_map:
-                sub.text = results_map[i]
-        
-        # 5. Save
-        filename = f"Fast_{target_lang.upper()}_{file.filename}"
-        path = os.path.join(UPLOAD_FOLDER, filename)
-        subs.save(path, encoding='utf-8')
-        
-        print(f"Done in {time.time() - start_time} seconds")
-        return jsonify({"url": f"/get-file/{filename}"})
+            # Signal Done
+            yield json.dumps({"type": "done"}) + "\n"
 
+        return Response(generate(), mimetype='application/json')
+    
     except Exception as e:
-        print(e)
-        return jsonify({"error": str(e)}), 500
-
-@app.route('/get-file/<filename>')
-def get_file(filename):
-    return send_file(os.path.join(UPLOAD_FOLDER, filename), as_attachment=True)
+        return str(e), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    # Threaded=True is critical
+    app.run(debug=True, port=5000, threaded=True)

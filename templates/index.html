@@ -3,177 +3,304 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TurboSub | Instant Translator</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <title>Turbo Subtitle</title>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    
     <style>
-        :root { --primary: #00f260; --dark: #0575E6; --bg: #0f0c29; }
+        :root {
+            --primary: #00f260;
+            --accent: #0575E6;
+            --glass: rgba(255, 255, 255, 0.05);
+            --border: rgba(255, 255, 255, 0.1);
+            --bg: #0f172a;
+            --text: #ffffff;
+        }
+
         body {
-            background: linear-gradient(to right, #24243e, #302b63, #0f0c29);
-            font-family: 'Outfit', sans-serif; color: white; min-height: 100vh;
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0; padding: 20px;
+            background-image: radial-gradient(at 0% 0%, rgba(211, 237, 132, 0.444) 0px, transparent 50%),
+                              radial-gradient(at 100% 100%, rgba(77, 0, 242, 0.579) 0px, transparent 50%);
+            min-height: 100vh;
         }
-        .glass-panel {
-            background: rgba(255, 255, 255, 0.05);
+
+        .container { max-width: 1200px; margin: 0 auto; display: grid; gap: 20px; }
+
+        /* Header Card */
+        .header-card {
+            background: rgba(43, 58, 82, 0.7);
             backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--border);
             border-radius: 20px;
-            padding: 40px;
-            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+            padding: 25px;
+            position: sticky; top: 10px; z-index: 50;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
         }
-        .form-control, .form-select {
-            background: rgba(0,0,0,0.3); border: 1px solid #444; color: #fff;
-            padding: 15px; border-radius: 10px;
-        }
-        .form-control:focus, .form-select:focus {
-            background: rgba(0,0,0,0.5); border-color: var(--primary); color: #fff; box-shadow: none;
-        }
-        .btn-turbo {
-            background: linear-gradient(45deg, #11998e, #38ef7d);
-            border: none; padding: 15px; font-weight: bold; width: 100%;
-            border-radius: 10px; font-size: 1.1rem; text-transform: uppercase;
-            letter-spacing: 1px; transition: 0.3s;
-        }
-        .btn-turbo:hover { transform: scale(1.02); box-shadow: 0 0 20px rgba(56, 239, 125, 0.4); }
+
+        .title { font-size: 1.5rem; font-weight: 700; margin-bottom: 15px; display: flex; align-items: center; gap: 10px; }
+        .title i { color: var(--primary); }
+
+        .control-grid { display: grid; grid-template-columns: 6fr 300px auto; gap: 40px; }
         
-        .preview-box { background: rgba(0,0,0,0.3); border-radius: 10px; padding: 20px; margin-top: 20px; max-height: 300px; overflow-y: auto; }
-        .sub-item { display: grid; grid-template-columns: 80px 1fr 1fr; gap: 20px; border-bottom: 1px solid #333; padding: 10px 0; font-size: 0.9rem; }
-        .sub-item:last-child { border: none; }
-        .orig { color: #aaa; }
-        .trans { color: #00f260; font-weight: 500; }
+        input, select {
+            background: rgba(0, 0, 0, 0.848); border: 1px solid var(--border); color: #ffffff;
+            padding: 12px; border-radius: 10px; width: 100%; font-family: inherit;
+        }
+        input:focus, select:focus { outline: none; border-color: var(--primary); }
+
+        .btn-go {
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            border: none; color: #fff; font-weight: 700; padding: 0 30px;
+            border-radius: 10px; cursor: pointer; transition: transform 0.2s;
+        }
+        .btn-go:hover { transform: scale(1.02); }
+        .btn-go:disabled { opacity: 0.5; cursor: wait; }
+
+        /* Progress Bar */
+        .progress-track { background: rgba(255,255,255,0.05); height: 4px; border-radius: 4px; margin-top: 20px; overflow: hidden; }
+        .progress-bar { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; box-shadow: 0 0 10px var(--primary); }
+        .status { font-size: 0.8rem; color: #94a3b8; margin-top: 5px; text-align: right; }
+
+        /* Content Grid */
+        .subs-container { display: grid; gap: 10px; padding-bottom: 100px; }
         
-        .loader { display: none; text-align: center; padding: 20px; }
-        .spinner-border { width: 3rem; height: 3rem; color: var(--primary); }
+        .sub-row {
+            background: rgba(255,255,255,0.02);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 15px;
+            display: grid; grid-template-columns: 50px 1fr; gap: 15px;
+            animation: fadeIn 0.3s ease;
+        }
+        .meta { font-size: 0.75rem; color: #d8e0ec; font-family: monospace; text-align: center; }
+        .text-area { display: grid; gap: 8px; }
+        .orig { color: #94a3b8; font-size: 0.9rem; }
+        .trans { 
+            background: rgba(0, 242, 96, 0.05); border: 1px solid rgba(0, 242, 96, 0.1);
+            color: #fff; padding: 10px; border-radius: 8px; width: 100%; 
+            resize: none; font-size: 1rem; font-family: inherit;
+        }
+        .trans:focus { outline: none; border-color: var(--primary); background: rgba(0, 242, 96, 0.1); }
+
+        /* Floating Download */
+        .fab {
+            position: fixed; bottom: 30px; right: 30px;
+            background: #fff; color: #000; padding: 15px 30px;
+            border-radius: 50px; font-weight: 800; display: flex; gap: 10px;
+            align-items: center; box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            transform: translateY(200%); transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer; z-index: 100; border: none;
+        }
+        .fab.visible { transform: translateY(0); }
+
+        @media (max-width: 768px) {
+            .control-grid { grid-template-columns: 1fr; }
+            .header-card { position: relative; top: 0; }
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
     </style>
 </head>
 <body>
 
-<div class="container d-flex flex-column justify-content-center align-items-center" style="min-height: 100vh;">
-    
-    <div class="text-center mb-4">
-        <h1 class="fw-bold display-4">Turbo<span style="color:var(--primary)">Sub</span></h1>
-        <p class="text-white-50">AI-Powered High Performance Translator</p>
-    </div>
-
-    <div class="glass-panel w-100" style="max-width: 800px;">
-        <form id="appForm">
-            <div class="row g-3">
-                <div class="col-md-7">
-                    <input type="file" id="srtFile" class="form-control" accept=".srt" required>
-                </div>
-                <div class="col-md-5">
-                    <select id="language" class="form-select" required>
-                        <option value="si">Sinhala (සිංහල)</option>
-                        <option value="es">Spanish</option>
-                        <option value="fr">French</option>
-                        <option value="de">German</option>
-                        <option value="hi">Hindi</option>
-                        <option value="ta">Tamil</option>
-                        <option value="ja">Japanese</option>
-                        <option value="ru">Russian</option>
-                    </select>
-                </div>
-            </div>
-
-            <div id="previewArea" style="display:none;">
-                <div class="preview-box" id="previewContent"></div>
-                <div class="text-end mt-2">
-                    <small class="text-white-50" id="totalLines"></small>
-                </div>
-            </div>
-
-            <div class="loader" id="loader">
-                <div class="spinner-border" role="status"></div>
-                <div class="mt-3 text-white-50">Accelerating Translation...</div>
-            </div>
-
-            <div class="mt-4 row">
-                <div class="col-6">
-                    <button type="button" id="btnPreview" class="btn btn-outline-light w-100 py-3 rounded-3">Get Preview</button>
-                </div>
-                <div class="col-6">
-                    <button type="submit" id="btnDownload" class="btn btn-turbo text-white">DOWNLOAD FULL</button>
-                </div>
-            </div>
-        </form>
-    </div>
+<div class="container">
+    <div class="header-card">
+        <div class="title" style="font-size:56px; font-weight:bold;">
+  <i class="bi bi-translate"></i>
+  <span style="color:#00c853;">Turbo</span><span style="color:#ffffff;">Sub</span>
 </div>
 
-<script>
-    const form = document.getElementById('appForm');
-    const fileInput = document.getElementById('srtFile');
-    const langSelect = document.getElementById('language');
-    const previewArea = document.getElementById('previewArea');
-    const previewContent = document.getElementById('previewContent');
-    const loader = document.getElementById('loader');
-    const btnPreview = document.getElementById('btnPreview');
-
-    // Preview Handler
-    btnPreview.addEventListener('click', async () => {
-        if(!fileInput.files[0]) return alert("Please select a file");
         
-        loader.style.display = 'block';
-        previewArea.style.display = 'none';
+        <form id="mainForm">
+            <div class="control-grid">
+                <input type="file" id="fileIn" accept=".srt" required>
+                <select id="langIn" required>
+                    <option value="" disabled selected>Select Language</option>
+                    <option value="si">Sinhala</option>
+                    <option value="ta">Tamil</option>
+                    <option value="hi">Hindi</option>
+                    <option value="es">Spanish</option>
+                    <option value="fr">French</option>
+                    <option value="de">German</option>
+                    <option value="ru">Russian</option>
+                    <option value="ja">Japanese</option>
+                </select>
+                <button type="submit" id="btnRun" class="btn-go">TRANSLATE</button>
+            </div>
+        </form>
 
-        const formData = new FormData();
-        formData.append('file', fileInput.files[0]);
-        formData.append('language', langSelect.value);
+        <div class="progress-track">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="status" id="statusText">Ready</div>
+    </div>
 
-        try {
-            const res = await fetch('/preview', { method: 'POST', body: formData });
-            const data = await res.json();
-            
-            previewContent.innerHTML = '';
-            data.data.forEach(item => {
-                const div = document.createElement('div');
-                div.className = 'sub-item';
-                div.innerHTML = `
-                    <div class="text-white-50 small">${item.time.split('→')[0]}</div>
-                    <div class="orig">${item.original}</div>
-                    <div class="trans">${item.translated}</div>
-                `;
-                previewContent.appendChild(div);
-            });
-            
-            document.getElementById('totalLines').innerText = `Total File: ${data.total_lines} lines`;
-            previewArea.style.display = 'block';
-        } catch(e) {
-            alert("Error: " + e.message);
-        } finally {
-            loader.style.display = 'none';
-        }
-    });
+    <div class="subs-container" id="subsGrid"></div>
+</div>
 
-    // Download Handler
+<button class="fab" id="fabDownload" onclick="downloadSRT()">
+    <i class="bi bi-download"></i> <span>DOWNLOAD SRT</span>
+</button>
+
+<script>
+    const form = document.getElementById('mainForm');
+    const subsGrid = document.getElementById('subsGrid');
+    const progressBar = document.getElementById('progressBar');
+    const statusText = document.getElementById('statusText');
+    const fabDownload = document.getElementById('fabDownload');
+    const btnRun = document.getElementById('btnRun');
+
+    let totalLines = 0;
+    let processedLines = 0;
+    let fileName = "subs.srt";
+
+    // Helper to auto-resize textareas
+    function resizeTextarea(el) {
+        el.style.height = 'auto';
+        el.style.height = el.scrollHeight + 'px';
+    }
+
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if(!fileInput.files[0]) return alert("Please select a file");
+        const file = document.getElementById('fileIn').files[0];
+        if(!file) return;
+        fileName = file.name;
 
-        loader.style.display = 'block';
-        previewArea.style.display = 'none'; // Hide preview to focus on process
-
+        // Reset UI
+        subsGrid.innerHTML = '';
+        processedLines = 0;
+        fabDownload.classList.remove('visible');
+        btnRun.disabled = true;
+        btnRun.innerText = "running...";
+        progressBar.style.width = "0%";
+        
         const formData = new FormData();
-        formData.append('file', fileInput.files[0]);
-        formData.append('language', langSelect.value);
+        formData.append('file', file);
+        formData.append('language', document.getElementById('langIn').value);
 
         try {
-            const res = await fetch('/download-full', { method: 'POST', body: formData });
-            const data = await res.json();
-            
-            if(data.error) throw new Error(data.error);
+            const res = await fetch('/stream-translate', { method: 'POST', body: formData });
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
 
-            // Instant Download
-            const a = document.createElement('a');
-            a.href = data.url;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            
+            while(true) {
+                const {done, value} = await reader.read();
+                if(done) break;
+
+                const chunk = decoder.decode(value, {stream:true});
+                const lines = chunk.split('\n');
+
+                for(const line of lines) {
+                    if(!line.trim()) continue;
+                    try {
+                        const msg = JSON.parse(line);
+                        handleMessage(msg);
+                    } catch(e) { console.error(e); }
+                }
+            }
         } catch(e) {
             alert("Error: " + e.message);
-        } finally {
-            loader.style.display = 'none';
+            btnRun.disabled = false;
         }
     });
+
+    function handleMessage(msg) {
+        if(msg.type === 'meta') {
+            totalLines = msg.total;
+            statusText.innerText = `Translating ${totalLines} lines...`;
+        }
+        else if(msg.type === 'data') {
+            // Use DocumentFragment for performance
+            const frag = document.createDocumentFragment();
+            msg.chunk.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'sub-row';
+                div.dataset.i = item.i; // For sorting
+                div.dataset.s = item.s;
+                div.dataset.e = item.e;
+                
+                div.innerHTML = `
+                    <div class="meta">
+                        #${item.i}<br>
+                        <span style="opacity:0.6">${item.s.split(',')[0]}</span>
+                    </div>
+                    <div class="text-area">
+                        <div class="orig">${item.o}</div>
+                        <textarea class="trans" oninput="resizeTextarea(this)">${item.t}</textarea>
+                    </div>
+                `;
+                frag.appendChild(div);
+            });
+            
+            // Insert sorted
+            insertSorted(frag);
+
+            processedLines += msg.chunk.length;
+            const pct = Math.round((processedLines/totalLines)*100);
+            progressBar.style.width = pct + "%";
+            statusText.innerText = `${pct}% Complete`;
+        }
+        else if(msg.type === 'done') {
+            progressBar.style.width = "100%";
+            statusText.innerText = "Done!";
+            fabDownload.classList.add('visible');
+            btnRun.disabled = false;
+            btnRun.innerText = "TRANSLATE";
+            // Trigger a resize calculation on all textareas now that they are loaded
+            document.querySelectorAll('.trans').forEach(resizeTextarea);
+        }
+    }
+
+    function insertSorted(fragment) {
+        // Simple append for speed, since batches usually arrive mostly in order.
+        // If strict sorting is needed, we can re-order the DOM, but for <1000 lines append is fine visually.
+        // To be precise:
+        const children = Array.from(fragment.children);
+        children.forEach(newChild => {
+            const newIdx = parseInt(newChild.dataset.i);
+            const siblings = subsGrid.children;
+            let inserted = false;
+            // Check end first (most common case)
+            if(siblings.length > 0 && parseInt(siblings[siblings.length-1].dataset.i) < newIdx) {
+                subsGrid.appendChild(newChild);
+                return;
+            }
+            // Linear search
+            for(let i=0; i<siblings.length; i++) {
+                if(parseInt(siblings[i].dataset.i) > newIdx) {
+                    subsGrid.insertBefore(newChild, siblings[i]);
+                    inserted = true;
+                    break;
+                }
+            }
+            if(!inserted) subsGrid.appendChild(newChild);
+        });
+    }
+
+    window.downloadSRT = function() {
+        let text = "";
+        const rows = document.querySelectorAll('.sub-row');
+        rows.forEach(r => {
+            const i = r.dataset.i;
+            const s = r.dataset.s;
+            const e = r.dataset.e;
+            const t = r.querySelector('.trans').value;
+            text += `${i}\n${s} --> ${e}\n${t}\n\n`;
+        });
+        
+        const blob = new Blob([text], {type:'text/plain'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const lang = document.getElementById('langIn').value.toUpperCase();
+        a.download = `AURORA_${lang}_${fileName}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
 </script>
+
 </body>
 </html>
